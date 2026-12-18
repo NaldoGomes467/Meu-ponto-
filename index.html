@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Meu Ponto</title>
+<meta name="claude:search" content="Aplicativo de ponto pessoal para registrar entrada, saída para o almoço, volta do almoço e saída do trabalho. Mostra horas trabalhadas por dia e o saldo do mês em relação à jornada. Visual simples em cartões, parecido com um relógio de ponto.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--tx:#1a1d23;--mu:#6b7280;--ac:#2563eb;--ok:#15803d;--bad:#b91c1c;--bd:#e3e6ea;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111317;--card:#1b1e24;--tx:#eceef2;--mu:#9aa1ad;--ac:#6ea0ff;--ok:#4ade80;--bad:#f87171;--bd:#2b2f37;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111317;--card:#1b1e24;--tx:#eceef2;--mu:#9aa1ad;--ac:#6ea0ff;--ok:#4ade80;--bad:#f87171;--bd:#2b2f37;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:560px;margin:0 auto;padding:14px}
+h1{font-size:20px;margin:6px 0 2px}h2{font-size:15px;margin:0 0 8px}
+.sub{color:var(--mu);font-size:14px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--bd)}
+.row:first-of-type{border-top:0}
+.row label{flex:1;font-size:15px}
+input[type=time],input[type=number]{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:7px;width:104px}
+button{font:inherit;border:0;border-radius:8px;padding:8px 12px;cursor:pointer;background:var(--ac);color:#fff}
+button.g{background:transparent;color:var(--mu);border:1px solid var(--bd)}
+.res{display:flex;justify-content:space-between;margin-top:10px;font-size:15px}
+.pos{color:var(--ok)}.neg{color:var(--bad)}.mu{color:var(--mu)}
+.nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.li{display:grid;grid-template-columns:62px 1fr auto;gap:6px;padding:9px 4px;border-top:1px solid var(--bd);cursor:pointer;font-size:14px;align-items:center}
+.li.s{background:color-mix(in srgb,var(--ac) 12%,transparent);border-radius:8px}
+.tot{font-weight:600;margin-top:8px;display:flex;justify-content:space-between}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#2563eb">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+</head>
+<body>
+<main>
+<h1>⏰ Meu Ponto</h1>
+<div class="sub" id="sub"></div>
+<div class="card" id="ed"></div>
+<div class="card">
+<div class="nav"><button class="g" onclick="mv(-1)">‹</button><h2 id="mt" style="margin:0"></h2><button class="g" onclick="mv(1)">›</button></div>
+<div id="ls"></div>
+<div class="tot"><span>Saldo do mês</span><span id="tb"></span></div>
+</div>
+<div class="card">
+<h2>Minha jornada</h2>
+<div class="row"><label>Entrada</label><input type="time" id="c1" onchange="cfg('start',this.value)"></div>
+<div class="row"><label>Saída</label><input type="time" id="c2" onchange="cfg('end',this.value)"></div>
+<div class="row"><label>Almoço (minutos)</label><input type="number" id="c3" min="0" step="5" onchange="cfg('lunch',this.value)"></div>
+<div class="sub" style="margin:8px 0 0">Sábado e domingo são folga. Seus registros ficam salvos só neste aparelho.</div>
+</div>
+</main>
+<script>
+const KEY='ponto-v1';
+let st={cfg:{start:'07:30',end:'17:00',lunch:90},days:{}};
+try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);st.cfg=Object.assign(st.cfg,p.cfg||{});st.days=p.days||{};}}catch(e){}
+if(!st.cfg.m){st.cfg.lunch=90;st.cfg.m=1;}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const mins=t=>{if(!t)return null;const a=t.split(':').map(Number);return a[0]*60+a[1]};
+const hh=m=>pad(Math.floor(Math.abs(m)/60))+'h'+pad(Math.abs(m)%60);
+const sg=m=>(m<0?'-':'+')+hh(m);
+const DS=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+const MS=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const F=[['in','Entrada'],['lo','Saída para o almoço'],['li','Volta do almoço'],['out','Saída']];
+const today=iso(new Date());
+let sel=today;let vm=new Date();vm.setDate(1);
+const expd=()=>mins(st.cfg.end)-mins(st.cfg.start)-(+st.cfg.lunch||0);
+function calc(date,d){
+  const w=new Date(date+'T12:00:00').getDay();const off=w===0||w===6;const exp=off?0:expd();
+  let wk=null;
+  if(d&&d.in&&d.lo&&d.li&&d.out)wk=(mins(d.lo)-mins(d.in))+(mins(d.out)-mins(d.li));
+  return{off,exp,wk,bal:wk==null?null:wk-exp};
+}
+function setT(k,v){const d=st.days[sel]||(st.days[sel]={});if(v)d[k]=v;else delete d[k];if(!Object.keys(d).length)delete st.days[sel];save();render();}
+function nowT(k){const n=new Date();setT(k,pad(n.getHours())+':'+pad(n.getMinutes()));}
+function clr(){delete st.days[sel];save();render();}
+function cfg(k,v){st.cfg[k]=k==='lunch'?(+v||0):v;save();render();}
+function pick(d){sel=d;render();window.scrollTo({top:0,behavior:'smooth'});}
+function mv(n){vm.setMonth(vm.getMonth()+n);render();}
+function render(){
+  const sd=new Date(sel+'T12:00:00');
+  document.getElementById('sub').textContent='Jornada '+st.cfg.start+' às '+st.cfg.end+' · almoço '+st.cfg.lunch+' min · meta '+hh(expd())+' por dia';
+  const d=st.days[sel]||{};const c=calc(sel,d);
+  let h='<h2>'+(sel===today?'Hoje':'Dia')+' · '+DS[sd.getDay()]+', '+pad(sd.getDate())+'/'+pad(sd.getMonth()+1)+'</h2>';
+  F.forEach(f=>{h+='<div class="row"><label>'+f[1]+'</label><input type="time" value="'+(d[f[0]]||'')+'" onchange="setT(\''+f[0]+'\',this.value)"><button onclick="nowT(\''+f[0]+'\')">Agora</button></div>';});
+  if(c.wk!=null)h+='<div class="res"><span>Trabalhado: <b>'+hh(c.wk)+'</b></span><span class="'+(c.bal>=0?'pos':'neg')+'">'+(c.off?'Hora extra ':'Saldo ')+sg(c.bal)+'</span></div>';
+  else h+='<div class="res mu"><span>'+(c.off?'Dia de folga':'Preencha os 4 horários para ver o saldo')+'</span></div>';
+  if(sel!==today||Object.keys(d).length)h+='<div class="res"><button class="g" onclick="pick(today)">Ir para hoje</button><button class="g" onclick="clr()">Limpar dia</button></div>';
+  document.getElementById('ed').innerHTML=h;
+  document.getElementById('mt').textContent=MS[vm.getMonth()]+' '+vm.getFullYear();
+  const last=new Date(vm.getFullYear(),vm.getMonth()+1,0).getDate();
+  let l='',tot=0;
+  for(let n=last;n>=1;n--){
+    const dt=new Date(vm.getFullYear(),vm.getMonth(),n);const k=iso(dt);
+    if(k>today)continue;
+    const dd=st.days[k];const cc=calc(k,dd);
+    if(cc.off&&!dd)continue;
+    let mid,right;
+    if(dd){mid=(dd.in||'--')+' · '+(dd.lo||'--')+' · '+(dd.li||'--')+' · '+(dd.out||'--');}else mid='sem registro';
+    if(cc.bal!=null){tot+=cc.bal;right='<span class="'+(cc.bal>=0?'pos':'neg')+'">'+sg(cc.bal)+'</span>';}
+    else right='<span class="mu">'+(dd?'incompleto':'—')+'</span>';
+    l+='<div class="li'+(k===sel?' s':'')+'" onclick="pick(\''+k+'\')"><span><b>'+DS[dt.getDay()]+'</b> '+pad(n)+'</span><span class="'+(dd?'':'mu')+'">'+mid+'</span>'+right+'</div>';
+  }
+  document.getElementById('ls').innerHTML=l||'<div class="mu">Nenhum registro neste mês.</div>';
+  const tb=document.getElementById('tb');tb.textContent=sg(tot);tb.className=tot>=0?'pos':'neg';
+  document.getElementById('c1').value=st.cfg.start;document.getElementById('c2').value=st.cfg.end;document.getElementById('c3').value=st.cfg.lunch;
+}
+render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
+</script>
+</body>
+</html>
