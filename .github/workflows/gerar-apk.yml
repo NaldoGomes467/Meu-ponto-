@@ -1,9 +1,9 @@
-
 name: Gerar APK Meu Ponto
 
 on:
-  workflow_dispatch:
   push:
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -12,127 +12,38 @@ jobs:
       - name: Baixar projeto
         uses: actions/checkout@v4
 
+      - name: Preparar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Preparar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: 21
 
-      - name: Preparar Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Copiar arquivos do app
+        run: |
+          mkdir www
+          cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png www/
 
       - name: Criar projeto Android
         run: |
-          mkdir -p app/src/main/assets
-          mkdir -p app/src/main/java/com/meuponto/app
-          mkdir -p app/src/main/res/mipmap-hdpi
-          mkdir -p app/src/main/res/mipmap-mdpi
-          mkdir -p app/src/main/res/mipmap-xhdpi
-          mkdir -p app/src/main/res/mipmap-xxhdpi
-          mkdir -p app/src/main/res/mipmap-xxxhdpi
-
-          cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png app/src/main/assets/
-
-          cp icon-192.png app/src/main/res/mipmap-hdpi/ic_launcher.png
-          cp icon-192.png app/src/main/res/mipmap-mdpi/ic_launcher.png
-          cp icon-192.png app/src/main/res/mipmap-xhdpi/ic_launcher.png
-          cp icon-192.png app/src/main/res/mipmap-xxhdpi/ic_launcher.png
-          cp icon-192.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-
-          cat > settings.gradle <<'EOF'
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          rootProject.name = 'MeuPonto'
-          include ':app'
-          EOF
-
-          echo "plugins { id 'com.android.application' version '8.7.3' apply false }" > build.gradle
-
-          cat > gradle.properties <<'EOF'
-          org.gradle.jvmargs=-Xmx2048m
-          android.useAndroidX=true
-          EOF
-
-          cat > app/build.gradle <<'EOF'
-          plugins {
-              id 'com.android.application'
-          }
-          android {
-              namespace 'com.meuponto.app'
-              compileSdk 35
-              defaultConfig {
-                  applicationId 'com.meuponto.app'
-                  minSdk 23
-                  targetSdk 28
-                  versionCode 1
-                  versionName '1.0'
-              }
-          }
-          EOF
-
-          cat > app/src/main/AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <application
-                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
-                  android:label="Meu Ponto"
-                  android:icon="@mipmap/ic_launcher">
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN"/>
-                          <category android:name="android.intent.category.LAUNCHER"/>
-                      </intent-filter>
-                  </activity>
-              </application>
-          </manifest>
-          EOF
-
-          cat > app/src/main/java/com/meuponto/app/MainActivity.java <<'EOF'
-          package com.meuponto.app;
-
-          import android.app.Activity;
-          import android.os.Bundle;
-          import android.webkit.WebView;
-          import android.webkit.WebSettings;
-          import android.webkit.WebViewClient;
-
-          public class MainActivity extends Activity {
-              public void onCreate(Bundle b) {
-                  super.onCreate(b);
-                  WebView w = new WebView(this);
-                  WebSettings s = w.getSettings();
-                  s.setJavaScriptEnabled(true);
-                  s.setDomStorageEnabled(true);
-                  w.setWebViewClient(new WebViewClient());
-                  setContentView(w);
-                  w.loadUrl("file:///android_asset/index.html");
-              }
-          }
-          EOF
-
-      - name: Configurar Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "Meu Ponto" com.naldo.meuponto --web-dir=www
+          npx cap add android
+          npx cap sync android
 
       - name: Compilar APK
-        run: gradle --no-daemon assembleDebug
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: Meu-Ponto-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: meu-ponto-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
